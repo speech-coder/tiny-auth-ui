@@ -110,12 +110,16 @@ export function createAuthClient(opts: ClientOptions = {}): AuthClient {
 			if (!c || typeof c.ticket !== 'string' || !t || t.length === 0) return { kind: 'network' };
 			return { kind: 'consent', ticket: c.ticket, texts: t };
 		}
-		return { kind: 'signed_in', newUser: j.new_user === true, expires: typeof j.expires === 'string' ? j.expires : '' };
+		if (typeof j.new_user !== 'boolean' || typeof j.expires !== 'string' || j.expires === '') return { kind: 'network' };
+		return { kind: 'signed_in', newUser: j.new_user, expires: j.expires };
 	}
 
 	function plain(r: { status: number; retry: string | null; json: unknown } | null, okStatus = 200): Outcome {
 		if (!r) return { kind: 'network' };
-		return r.status === okStatus || (okStatus === 200 && r.status === 204) ? { kind: 'ok' } : failure(r.status, r.retry);
+		if (r.status !== okStatus) return failure(r.status, r.retry);
+		// a 200 must say so: a captive portal's page, or JSON that is not ours, is not an answer
+		if (okStatus === 200 && obj(r.json)?.ok !== true) return { kind: 'network' };
+		return { kind: 'ok' };
 	}
 
 	return {

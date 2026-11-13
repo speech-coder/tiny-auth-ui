@@ -121,6 +121,16 @@ describe('code', () => {
 		expect(f.asked).toEqual(['challenge a@b.org']);
 		expect(flow.state.busy).toBe(false);
 	});
+
+	it('keeps the address a request in flight was sent with, even if another is typed meanwhile', async () => {
+		const f = fake(); const flow = createFlow(f.client);
+		const release = f.hold();
+		const a = flow.submitEmail('first@b.org'); const b = flow.submitEmail('second@b.org');
+		release(); await Promise.all([a, b]);
+		expect(flow.state).toMatchObject({ step: 'code', email: 'first@b.org' });
+		await flow.submitCode('123456');
+		expect(f.asked.at(-1)).toBe('verify first@b.org 123456');
+	});
 });
 
 describe('consent', () => {
@@ -166,6 +176,12 @@ describe('consent', () => {
 		await flow.decline();
 		expect(f.asked.at(-1)).toBe('decline TICKET');
 		expect(flow.state).toMatchObject({ step: 'email', email: '', texts: [], error: null });
+	});
+	it('declining after the ticket ran out restarts with the expired reason, not a code error', async () => {
+		const { f, flow } = await atConsent();
+		f.next.decline = { kind: 'invalid' };
+		await flow.decline();
+		expect(flow.state).toMatchObject({ step: 'email', error: 'consent_expired', texts: [] });
 	});
 });
 

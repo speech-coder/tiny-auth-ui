@@ -15,7 +15,7 @@
 		retryAfter?: number | null;
 		texts?: ConsentText[];
 		/** Replace any of the words below (a host's language, or its voice). */
-		labels?: Partial<Labels>;
+		labels?: Partial<Omit<Labels, 'errors'>> & { errors?: Partial<Labels['errors']> };
 		onemail?: (email: string) => void;
 		oncode?: (code: string) => void;
 		onresend?: () => void;

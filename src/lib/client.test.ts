@@ -43,7 +43,7 @@ describe('requests', () => {
 
 	it('sends consent with the ticket it was given, or without one (a link sign-in keeps it in a cookie)', async () => {
 		const acc = [{ id: 'terms', version: '2026-11' }];
-		const a = rig({ status: 200, body: { ok: true } }, { status: 200, body: { ok: true } });
+		const a = rig({ status: 200, body: { ok: true, new_user: false, expires: 'x' } }, { status: 200, body: { ok: true, new_user: false, expires: 'x' } });
 		await a.client.accept('T', acc);
 		await a.client.accept(undefined, acc);
 		expect(a.calls[0].body).toEqual({ ticket: 'T', accept: acc });
@@ -83,6 +83,22 @@ describe('answers', () => {
 		expect(await rig('throw').client.challenge('a@b.org')).toEqual({ kind: 'network' });
 		expect(await rig({ status: 200, raw: '<html>a captive portal</html>' }).client.verify('a@b.org', '123456')).toEqual({ kind: 'network' });
 		expect(await rig({ status: 200, body: { new_user: true } }).client.verify('a@b.org', '123456')).toEqual({ kind: 'network' });
+	});
+
+	it('does not call a 200 without the service\'s marker a success', async () => {
+		const bad = [{ status: 200, raw: '<html>portal</html>' }, { status: 200, body: {} }, { status: 200, body: { ok: false } }];
+		for (const r of bad) {
+			expect(await rig(r).client.challenge('a@b.org')).toEqual({ kind: 'network' });
+			expect(await rig(r).client.decline('T')).toEqual({ kind: 'network' });
+			expect(await rig(r).client.accept('T', [])).toEqual({ kind: 'network' });
+		}
+	});
+
+	it('does not sign in on an answer missing its session fields', async () => {
+		for (const body of [{ ok: true }, { ok: true, new_user: true }, { ok: true, expires: 'x' }, { ok: true, new_user: 'yes', expires: 'x' }, { ok: true, new_user: true, expires: '' }]) {
+			expect(await rig({ status: 200, body }).client.verify('a@b.org', '123456')).toEqual({ kind: 'network' });
+			expect(await rig({ status: 200, body }).client.accept('T', [])).toEqual({ kind: 'network' });
+		}
 	});
 
 	it('reads a signed-in answer', async () => {

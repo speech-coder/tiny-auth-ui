@@ -82,6 +82,7 @@ export function createFlow(client: AuthClient, hooks: { onsignedin?: (r: { newUs
 				state.error = 'bad_email';
 				return;
 			}
+			if (state.busy) return; // a request is in flight: it keeps the address it was sent with
 			state.email = email;
 			await run(
 				() => client.challenge(email),
@@ -150,7 +151,13 @@ export function createFlow(client: AuthClient, hooks: { onsignedin?: (r: { newUs
 						state.step = 'email';
 						state.email = '';
 						state.error = null;
-					} else fail(r.kind);
+					} else if (r.kind === 'invalid') {
+						// no sign-in is waiting any more: the same restart as accepting too late
+						ticket = undefined;
+						state.texts = [];
+						state.step = 'email';
+						state.error = 'consent_expired';
+					} else fail(r.kind, r.kind === 'rate_limited' ? r.retryAfter : null);
 				}
 			);
 		},
